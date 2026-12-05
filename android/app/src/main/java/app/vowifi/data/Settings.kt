@@ -29,10 +29,6 @@ class Settings(context: Context) {
     var radioOffSlot: Int
         get() = p.getInt("radioOffSlot", -1)
         set(v) = p.edit().putInt("radioOffSlot", v).apply()
-    /** subIds whose operator brand override an earlier build set (cleared at start-up). */
-    var brandSubs: Set<String>
-        get() = p.getStringSet("brandSubs", emptySet()) ?: emptySet()
-        set(v) = p.edit().putStringSet("brandSubs", v).apply()
     var radioOffMask: Long
         get() = p.getLong("radioOffMask", 0L)
         set(v) = p.edit().putLong("radioOffMask", v).apply()

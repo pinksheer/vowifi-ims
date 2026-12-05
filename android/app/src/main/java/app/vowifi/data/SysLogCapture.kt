@@ -7,8 +7,8 @@ import java.util.concurrent.TimeUnit
  * Keeps a root logcat running in the background that writes system logs
  * relevant to WiFi calling (IMS / telephony / Telecom / SMS at full detail,
  * everything else at error level) to files/logs/system.log, rotated
- * (4 × 4 MB). ColorOS floods the ring buffers within minutes, so this is
- * what makes calls and IMS problems diagnosable afterwards.
+ * (4 × 4 MB), keeping calls and IMS problems diagnosable after the system
+ * ring buffers have been overwritten.
  */
 object SysLogCapture {
     private val tags = listOf(

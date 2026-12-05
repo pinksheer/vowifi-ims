@@ -1,6 +1,6 @@
 # 适配其他机型
 
-本项目目前只在一台设备上验证过：**realme RMX6699（Android 16 / ColorOS / 高通骁龙，KernelSU）**。本文说明换到其他手机时，哪些部分与设备无关可以直接用，哪些需要逐项检查或修改，以及建议的验证顺序。
+本项目目前仅适配 **Redmi K50 Ultra（diting）**，已完成移植并验证运行正常。实测环境为 Android 15 / HyperOS / KernelSU，记录见 [PORTING-K50-ULTRA.md](PORTING-K50-ULTRA.md)。本文说明换到其他手机时，哪些部分与设备无关可以直接用，哪些需要逐项检查或修改，以及建议的验证顺序。
 
 踩过的坑和原因分析见 [LESSONS.md](LESSONS.md)，工作原理见 [module/README.md](../module/README.md)。
 
@@ -41,7 +41,7 @@
 - Go 库只编译了 **arm64**（`gomobile bind -target=android/arm64`）。32 位设备需改为 `-target=android/arm` 或同时编两种。
 
 ### 3.2 Android 版本
-- **最低 Android 12**（`minSdk 31`），只在 Android 16 上测过。
+- **最低 Android 12**（`minSdk 31`），当前适配机型已在 Android 15 上验证运行正常。
 - **ImsService 编译桩**：`android/imsservice/libs/ims-stubs.jar` 是从**目标手机**的 `framework.jar` 生成的（`tools/gen_ims_stubs.py`）。换系统版本时重新生成：
   ```bash
   AJ=$ANDROID_HOME/platforms/android-37.0/android.jar
@@ -51,9 +51,12 @@
   python3 tools/gen_ims_stubs.py stubs-src "$AJ" classes*.txt      # 生成 Java 源码
   mkdir stubs-out
   javac -nowarn -source 8 -target 8 -bootclasspath "$AJ" -d stubs-out $(find stubs-src -name '*.java')
+  # 上一步的 compat 类错误可能让 javac 跳过最后的 LambdaMetafactory；单独补编。
+  javac -nowarn -source 8 -target 8 -bootclasspath "$AJ" -d stubs-out stubs-src/java/lang/invoke/LambdaMetafactory.java
   jar cf android/imsservice/libs/ims-stubs.jar -C stubs-out .
   ```
   javac 会对 `android/telephony/ims/compat/feature/` 下两个用不到的旧类报 2 个错误，但其余类照常输出（本机为 230 个 class），这是预期的；不要把这两个类从编译里去掉，其他类依赖它们的声明。
+  Windows 下生成器使用 Python 自带的 ZIP 支持，不需要安装 `unzip`。生成目标机编译桩后，可用 `tools/build_windows.ps1 -AndroidSdk <SDK目录> -JavaHome <JDK目录> -GoExecutable <go.exe路径>` 构建 AAR、APK 和模块。Redmi K50 Ultra / Android 15 的测试记录见 [PORTING-K50-ULTRA.md](PORTING-K50-ULTRA.md)。
 - **隐藏重载**：编译桩里有的方法，运行时不一定能调。新增 @SystemApi 调用时，要确认用的不是 `@hide` 的重载（例：`ImsStreamMediaProfile` 的 4 参数构造是隐藏的，会在 180/183 时抛 `NoSuchMethodError`）。
 - **反射调用的隐藏接口**（`RootHelper.java`）：以下方法名和参数在不同版本 / ROM 上可能变化，需逐个确认：
 
@@ -64,7 +67,6 @@
   | APDU 逻辑通道（ISIM / eSIM） | `phone` | `iccOpenLogicalChannel`（参数为 `IccLogicalChannelRequest`）、`iccTransmitApduLogicalChannel(ByPort)`、`iccCloseLogicalChannel`、`getUiccCardsInfo` |
   | 系统 WLAN 通话开关 | `phone` | `isVoWiFiSettingEnabled` / `setVoWiFiSettingEnabled` |
   | 语音在服务覆盖 | `phone` | `setVoiceServiceStateOverride` |
-  | 跨卡通话设置 | `phone` | `isCrossSimCallingEnabledByUser` / `setCrossSimCallingEnabled` |
   | 高清通话（VoLTE）开关 | `phone` | `isAdvancedCallingSettingEnabled` / `setAdvancedCallingSettingEnabled` |
   | 网络类型（2G 实验开关） | `phone` | `get/setAllowedNetworkTypesForReason` |
   | 小区信息（WebUI） | `phone` | `getServiceStateForSlot(slot, false, false, pkg, null)`、`getSignalStrength` |
@@ -84,10 +86,10 @@ cmd phone ims get-ims-service -s <slot> -c   # 运营商级
 - **紧急呼叫**：本模块不声明紧急通话能力，`shouldProcessCall` 对紧急号码返回 CSFB。换平台后务必确认紧急号码仍走基带。
 
 ### 3.4 ROM（系统界面与 Telephony 定制）
-- **状态栏 WiFi 通话图标**：ColorOS 的 SystemUI 只在两种情况下显示：连着 WiFi 且注册技术为 IWLAN、系统 WLAN 通话开关打开；或者注册技术为 CROSS_SIM 且该卡「跨卡通话」打开。本模块据此在走移动数据时上报 CROSS_SIM，并打开跨卡通话设置。其他 ROM（HyperOS、One UI、原生 Pixel）的判断条件需反编译 SystemUI 确认，必要时调整 `Core.imsOverCellular()` 和 `ImsHub.onRegistration`。
+- **状态栏 WiFi 通话图标**：由目标 ROM 的 SystemUI 决定。本模块经 WiFi 上报 IWLAN，经移动数据上报 CROSS_SIM，不为显示图标修改系统跨卡通话开关。适配其他 ROM 时需检查其显示条件，必要时调整 `Core.imsOverCellular()` 和 `ImsHub.onRegistration`。
 - **「无法连接到移动网络」**：卡没有蜂窝信号时，TelephonyConnectionService 会因 `ServiceState` 为 OUT_OF_SERVICE 直接拒绝拨号。本模块用 `setVoiceServiceStateOverride` 解决，依赖 AOSP 的 `GsmCdmaPhone.mergeVoiceServiceStates` 逻辑，其他 ROM 需验证。
 - **首选网络类型**：WebUI 读取 `Settings.Global preferred_network_mode<subId>`，这是 AOSP 的存法；部分 ROM 另有自己的数据库，显示可能不准（只影响显示）。
-- **跳转系统 SIM 设置页**：用 `android.settings.NETWORK_OPERATOR_SETTINGS`，在 ColorOS 上解析到 `OplusSimSettingsImpl`。可用 `cmd package resolve-activity -a android.settings.NETWORK_OPERATOR_SETTINGS` 检查。
+- **跳转系统 SIM 设置页**：用 `android.settings.NETWORK_OPERATOR_SETTINGS`。可用 `cmd package resolve-activity -a android.settings.NETWORK_OPERATOR_SETTINGS` 检查目标系统的处理页面。
 - **后台管控**：常驻系统进程不受一般的后台清理影响；如果某 ROM 仍会杀掉它，检查 `dumpsys activity processes` 里的 oom_adj。
 
 ### 3.5 Root 方案

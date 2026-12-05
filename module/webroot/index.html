@@ -314,7 +314,7 @@ textarea { resize: vertical; min-height: 66px; }
   <div class="sect">恢复与卸载</div>
   <div class="card">
     <div class="item tap" id="restoreBtn"><div class="grow"><div class="t" style="color:var(--accent)">恢复手机原生通话</div>
-      <div class="s">关闭 WiFi 通话，恢复这张卡的 4G/5G、跨卡通话等设置，并把所有卡槽交还手机自带的通话服务。模块暂停：系统 WLAN 通话开关不再启动它，在状态页重新打开 WiFi 通话即可恢复。</div></div></div>
+      <div class="s">关闭 WiFi 通话，恢复这张卡的蜂窝网络与语音服务设置，并把所有卡槽交还手机自带的通话服务。模块暂停：系统 WLAN 通话开关不再启动它，在状态页重新打开 WiFi 通话即可恢复。</div></div></div>
     <div class="item tap" id="uninstallBtn"><div class="grow"><div class="t" style="color:var(--bad)">恢复原生并卸载模块</div>
       <div class="s">在上一项的基础上删除后台服务并卸载本模块，重启手机后完成。</div></div></div>
   </div>
@@ -322,7 +322,7 @@ textarea { resize: vertical; min-height: 66px; }
   <div class="sect">关于</div>
   <div class="card pad tiny dim">
     WiFi 通话 IMS 服务：用软件建立 VoWiFi（IKEv2/EAP-AKA 隧道 + IMS 注册），作为系统 IMS 服务接管 WLAN 通话，通话和短信直接用系统电话、系统短信。协议实现依据 3GPP TS 24.302 / 33.402 / 24.229 / 33.203 / 24.341 独立编写。
-    <div style="margin-top:8px;color:var(--warn)">目前仅在 realme RMX6699（Android 16 / ColorOS / 骁龙，KernelSU）上验证可用，其他机型、系统和 root 方案均未测试。</div>
+    <div style="margin-top:8px;color:var(--warn)">目前仅适配 Redmi K50 Ultra（diting），已完成移植并验证运行正常。其他机型暂未适配。</div>
   </div>
   <button class="btn savebar" id="save" style="margin-top:16px">保存并应用</button>
 </section>
@@ -689,7 +689,7 @@ async function restoreAll(uninstall) {
     [['好', '', () => { confirmOpen = false; hideModal(); }]]);
 }
 $('restoreBtn').onclick = () => confirmBox('恢复手机原生通话',
-  '将关闭 WiFi 通话、恢复这张卡的 4G/5G 与跨卡通话设置，并把所有卡槽交还手机自带的通话服务。', '恢复', () => restoreAll(false));
+  '将关闭 WiFi 通话、恢复这张卡的蜂窝网络与语音服务设置，并把所有卡槽交还手机自带的通话服务。', '恢复', () => restoreAll(false));
 $('uninstallBtn').onclick = () => confirmBox('恢复原生并卸载模块',
   '先恢复手机原生通话，再删除后台服务并卸载本模块。完成后需要重启手机。', '卸载', () => restoreAll(true), true);
 

@@ -16,8 +16,7 @@ import java.util.concurrent.TimeUnit
  *  - on:  this app's IMS service takes the SIM's slot over and connects;
  *  - off: WiFi calling stops, the app undoes its system changes and the slot
  *         goes back to the phone's own IMS (native VoLTE etc.).
- * The WebUI switch only flips the system switch, so both always agree (and the
- * ColorOS status bar, which needs the system switch on, shows the icon).
+ * The WebUI switch only flips the system switch, so both always agree.
  *
  * Runs in the persistent app process: it watches the switch (subscription
  * database) even while the slot belongs to the phone's own IMS, when Telephony
@@ -169,10 +168,21 @@ object WfcSync {
                 Core.restoreNative()
                 release.forEach { rootLogged("cmd phone ims clear-ims-service-override -s $it", "交还卡槽 ${it + 1}") }
                 Core.appendLog("INFO", "已把卡槽 ${release.joinToString { (it + 1).toString() }} 交还系统 IMS（恢复原生通话）")
+                // Re-assert the native provider's runtime capability after it
+                // binds again. Its old registration may have been displaced
+                // by our tunnel even though the persistent switch stayed on.
+                Thread.sleep(1500)
+                for (releasedSlot in release) {
+                    val releasedSub = Core.sims.value.firstOrNull { it.slot == releasedSlot }?.subId ?: continue
+                    if (Core.engine.wifiCallingSetting(releasedSub.toLong())) nativeWifiCalling(releasedSub, true)
+                }
             }
         }
         if (want) {
-            if (s.syncVolte && volteOn(sub)) {
+            // Some ROMs keep reporting VoLTE enabled after accepting the
+            // setting change. A restoration marker also prevents repeatedly
+            // releasing and taking over the slot on every capability callback.
+            if (s.syncVolte && sub !in s.volteRestoreSubs && volteOn(sub)) {
                 // Only the phone's own IMS service tells the modem: hand the slot back
                 // first if it is ours, switch HD calling off, then take it over again.
                 // The modem keeps an IMS registration without voice (SMS / supplementary
@@ -185,13 +195,24 @@ object WfcSync {
                 runCatching { Core.engine.setVolteSetting(sub.toLong(), false) }
                     .onSuccess {
                         s.volteRestoreSubs = s.volteRestoreSubs + sub
-                        Core.appendLog("INFO", "已关闭此卡的高清通话（基带 VoLTE 下线，4G 保留，来电改走 WiFi 通话）")
+                        Core.appendLog("INFO", "已请求关闭此卡的高清通话，等待基带撤下语音能力")
                         Thread.sleep(6000) // let the modem deregister voice before the takeover
                     }
                     .onFailure { Core.appendLog("WARN", "关闭高清通话失败：${it.message}") }
             }
             if (slot !in owned) {
+                // HyperOS can keep the modem's native VoWiFi tunnel alive
+                // after a framework-only takeover. Ask that provider to stop
+                // WFC first, without changing the switch that drives us or the
+                // user's VoLTE setting.
+                val prepared = nativeWifiCalling(sub, false)
+                if (prepared) Thread.sleep(1500)
                 rootLogged("cmd phone ims set-ims-service -s $slot -c -f 0,1 app.vowifi", "接管卡槽 ${slot + 1}")
+                if (!takenOver(slot)) {
+                    if (prepared) nativeWifiCalling(sub, true)
+                    Core.appendLog("ERROR", "未能接管卡槽 ${slot + 1}，已请求恢复原生 WLAN 通话")
+                    return
+                }
                 Core.appendLog("INFO", "系统 WLAN 通话已开启：卡槽 ${slot + 1} 改由本模块的 IMS 服务接管")
             }
             if (!s.enabled || Core.status.value.phase == "idle") VoWiFiService.start(Core.app)
@@ -214,6 +235,15 @@ object WfcSync {
             // Kept for uninstall.sh / the WebUI: which slot is ours right now.
             root("mkdir -p /data/adb/vowifi && echo 'SLOTS=\"${if (now >= 0) now else ""}\"' > /data/adb/vowifi/ims.conf")
         }
+    }
+
+    private fun nativeWifiCalling(sub: Int, on: Boolean): Boolean = runCatching {
+        Core.engine.setNativeWifiCalling(sub.toLong(), on)
+        Core.appendLog("INFO", if (on) "已请求恢复原生 WLAN 通话" else "接管前已请求停止原生 WLAN 通话连接")
+        true
+    }.getOrElse {
+        Core.appendLog("WARN", "${if (on) "恢复" else "停止"}原生 WLAN 通话连接失败：${it.message}")
+        false
     }
 
     private fun stopEngine() {

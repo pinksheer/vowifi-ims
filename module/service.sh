@@ -15,7 +15,16 @@ mlog() {
 until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 3; done
 mlog INFO "开机完成"
 sleep 20
-# ColorOS's app-clone user (and any other secondary user) also gets a copy of
+# There is no activity to request dangerous permissions interactively. Some
+# ROMs do not grant them to a newly mounted IMS app automatically. The package
+# only exists after the first boot, so grant them here rather than at install.
+for permission in android.permission.RECORD_AUDIO; do
+  out=$(pm grant --user 0 app.vowifi "$permission" 2>&1) && mlog DEBUG "已授予 $permission" || mlog WARN "授权 $permission 失败：$out"
+done
+if [ "$(getprop ro.build.version.sdk)" -ge 33 ]; then
+  out=$(pm grant --user 0 app.vowifi android.permission.POST_NOTIFICATIONS 2>&1) && mlog DEBUG "已授予通知权限" || mlog WARN "授予通知权限失败：$out"
+fi
+# Secondary users (including app-clone users) also get a copy of
 # this persistent system app; it is not needed there.
 for u in $(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):.*/\1/p'); do
   [ "$u" = 0 ] || { pm uninstall -k --user "$u" app.vowifi >/dev/null 2>&1 && mlog INFO "已从用户 $u（分身等）移除 App"; }

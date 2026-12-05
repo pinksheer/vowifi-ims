@@ -2,7 +2,7 @@
 # Runs when the module is removed (at the next boot). Returns the slots to the
 # phone's own IMS (the override is not persistent, so a reboot does it too) and
 # cleans up what lives outside the module: the app's updated copy in /data
-# (from an adb install), its 2G restriction / cross-SIM / voice-state changes,
+# (from an adb install), its 2G restriction / voice-state changes,
 # and /data/adb/vowifi. Telephony is not up yet here, so that part runs in the
 # background once boot has completed.
 CONF=/data/adb/vowifi/ims.conf

@@ -240,8 +240,8 @@ object WebBridge {
     }
 
     /**
-     * Stops WiFi calling and undoes the app's system changes (2G restriction,
-     * cross-SIM setting, voice override). The WebUI then hands the IMS slots
+     * Stops WiFi calling and undoes the app's system changes (2G restriction
+     * and voice override). The WebUI then hands the IMS slots
      * back to the phone's own IMS and, if asked, removes the module.
      */
     fun restoreNative(id: String) {

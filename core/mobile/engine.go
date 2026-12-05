@@ -933,43 +933,6 @@ func (e *Engine) SetVoiceServiceOverride(subID int, on bool) error {
 	return h.Call(ctx, "voiceoverride", map[string]any{"subId": subID, "on": on}, nil)
 }
 
-// SetOperatorBrand sets (or, with an empty brand, clears) the operator brand
-// override Android shows as the carrier name of subID.
-func (e *Engine) SetOperatorBrand(subID int, brand string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	h, err := e.getHelper(ctx)
-	if err != nil {
-		return err
-	}
-	var resp struct {
-		Result string `json:"result"`
-	}
-	if err := h.Call(ctx, "brand", map[string]any{"subId": subID, "brand": brand}, &resp); err != nil {
-		return err
-	}
-	if resp.Result != "true" {
-		return fmt.Errorf("brand override refused (%s)", resp.Result)
-	}
-	return nil
-}
-
-// SetCrossSimCalling turns the per-SIM "cross-SIM calling" user setting on
-// or off and returns whether it was on before.
-func (e *Engine) SetCrossSimCalling(subID int, on bool) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	h, err := e.getHelper(ctx)
-	if err != nil {
-		return false, err
-	}
-	var resp struct {
-		Result string `json:"result"`
-	}
-	err = h.Call(ctx, "crosssim", map[string]any{"subId": subID, "on": on}, &resp)
-	return resp.Result == "true", err
-}
-
 // CellInfoJSON returns a read-only cellular snapshot of a SIM (radio
 // technology, band / channel, bandwidths, signal) as JSON.
 func (e *Engine) CellInfoJSON(slot, subID int) (string, error) {
@@ -1000,6 +963,19 @@ func (e *Engine) SetVolteSetting(subID int, on bool) (bool, error) {
 // WifiCallingSetting returns the SIM's system "WLAN calling" switch.
 func (e *Engine) WifiCallingSetting(subID int) (bool, error) {
 	return e.boolSetting("wfc", map[string]any{"subId": subID})
+}
+
+// SetNativeWifiCalling temporarily changes WFC on the currently bound IMS
+// provider without changing the user's persistent WLAN calling setting. Call
+// it while the native provider owns the slot, before takeover or after release.
+func (e *Engine) SetNativeWifiCalling(subID int, on bool) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	h, err := e.getHelper(ctx)
+	if err != nil {
+		return err
+	}
+	return h.Call(ctx, "nativewfc", map[string]any{"subId": subID, "on": on}, nil)
 }
 
 // SetWifiCallingSetting sets the SIM's system "WLAN calling" switch and

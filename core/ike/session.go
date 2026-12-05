@@ -879,16 +879,20 @@ func (s *Session) respond(sa *ikeSA, m *Message, ps []Payload) {
 		return
 	}
 	sa.lastResp, sa.lastRespID, sa.hasResp = out, m.Header.MessageID, true
-	_ = s.sendIKE(out)
+	if err := s.sendIKE(out); err != nil {
+		s.log.Warn("ike: peer response failed", "exchange", m.Header.Exchange, "id", m.Header.MessageID, "err", err)
+	}
 }
 
 func (s *Session) handlePeerRequest(sa *ikeSA, m *Message) {
 	id := m.Header.MessageID
+	s.log.Debug("ike: peer request", "exchange", m.Header.Exchange, "id", id, "expected", sa.peerNext)
 	if sa.hasResp && id == sa.lastRespID {
 		_ = s.sendIKE(sa.lastResp) // retransmitted request
 		return
 	}
 	if id != sa.peerNext {
+		s.log.Debug("ike: ignored out-of-order peer request", "id", id, "expected", sa.peerNext)
 		return
 	}
 	sa.peerNext++
@@ -905,10 +909,16 @@ func (s *Session) handlePeerRequest(sa *ikeSA, m *Message) {
 func (s *Session) handleInformational(sa *ikeSA, m *Message) {
 	var reply []Payload
 	ending := false
+	for _, p := range m.all(PayloadNotify) {
+		if len(p.Body) >= 4 {
+			s.log.Debug("ike: peer notification", "type", binary.BigEndian.Uint16(p.Body[2:]), "protocol", p.Body[0])
+		}
+	}
 	for _, p := range m.all(PayloadDelete) {
 		if len(p.Body) < 4 {
 			continue
 		}
+		s.log.Debug("ike: peer delete", "protocol", p.Body[0], "count", binary.BigEndian.Uint16(p.Body[2:]))
 		switch p.Body[0] {
 		case ProtoIKE:
 			s.mu.Lock()

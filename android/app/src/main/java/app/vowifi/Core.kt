@@ -143,8 +143,6 @@ object Core {
         Thread {
             val r = SysLogCapture.ensureRunning(logStore.directory)
             if (r != "running") appendLog(if (r == "started") "INFO" else "WARN", "系统日志捕获：$r")
-            Thread.sleep(15_000)
-            clearBrandOverrides()
         }.start()
         ImsHub.setBackend(imsBackend)
         WebBridge.start()
@@ -162,8 +160,7 @@ object Core {
 
     /**
      * Whether the tunnel runs over mobile data rather than WiFi. Over mobile data
-     * the registration is reported as cross-SIM (IMS over another SIM's data):
-     * ColorOS hides the WiFi calling icon without WiFi unless it is cross-SIM.
+     * the registration is reported as cross-SIM (IMS over another SIM's data).
      */
     private fun imsOverCellular(): Boolean = when (settings.networkMode) {
         "wifi" -> false
@@ -219,26 +216,6 @@ object Core {
     }
 
     /**
-     * Clears operator brand overrides an earlier build set. The carrier name
-     * now always comes from the SIM / network as the system resolves it; a SIM
-     * without a name of its own just shows none.
-     */
-    private fun clearBrandOverrides() {
-        val subs = settings.brandSubs
-        if (subs.isEmpty()) return
-        voiceOverrideExec.execute {
-            for (key in subs) {
-                val sub = key.toIntOrNull() ?: continue
-                runCatching { engine.setOperatorBrand(sub.toLong(), "") }
-                    .onSuccess { settings.brandSubs = settings.brandSubs - key; appendLog("INFO", "已清除旧版设置的系统运营商名（subId $sub）") }
-                    .onFailure { appendLog("WARN", "清除系统运营商名失败：${it.message}") }
-            }
-        }
-    }
-
-    private val crossSimDone = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
-
-    /**
      * Undoes every system change the app makes, so the phone behaves as before
      * (used before handing the slots back / uninstalling the module). Blocking;
      * call off the main thread with WiFi calling already stopped.
@@ -246,30 +223,11 @@ object Core {
     fun restoreNative() {
         // 2G restriction -> the SIM's previous network types.
         syncCellularRadio(false)
-        // Cross-SIM calling: this platform offers no UI for it, so any SIM that
-        // has it on got it from this app.
-        _sims.value.forEach { s ->
-            runCatching { engine.setCrossSimCalling(s.subId.toLong(), false) }
-                .onSuccess { was -> if (was) appendLog("INFO", "已关闭 ${s.carrierName.ifEmpty { "subId ${s.subId}" }} 的跨卡通话设置") }
-        }
-        crossSimDone.clear()
         // "Voice in service over WiFi" overrides.
         val subs = voiceOverride.keys.toList() + listOfNotNull(settings.subId.takeIf { it > 0 })
         subs.distinct().forEach { s -> runCatching { engine.setVoiceServiceOverride(s.toLong(), false) } }
         voiceOverride.clear()
-        clearBrandOverrides()
         appendLog("INFO", "已恢复手机原生通话设置")
-    }
-
-    /** Turns on the SIM's cross-SIM calling setting (needed for the status bar icon over mobile data). */
-    private fun ensureCrossSimSetting(subId: Int) {
-        if (subId <= 0 || !crossSimDone.add(subId)) return
-        voiceOverrideExec.execute {
-            runCatching { engine.setCrossSimCalling(subId.toLong(), true) }
-                .onSuccess { before -> if (!before) appendLog("INFO", "已打开此卡的「跨卡通话」设置（无 WiFi 时状态栏显示 WiFi 通话图标需要）") }
-                .onFailure { crossSimDone.remove(subId); appendLog("WARN", "打开跨卡通话设置失败：${it.message}") }
-            pushImsRegistration()
-        }
     }
 
     /** System IMS service (ImsService) -> engine. */
@@ -356,7 +314,6 @@ object Core {
             if (subId != settings.subId) return
             runCatching { engine.setRawSMS(on) }
             appendLog("INFO", if (on) "短信改由系统短信 App 收发" else "短信恢复由 App 收发")
-            if (on) ensureCrossSimSetting(subId)
             syncVoiceOverride()
         }
 

@@ -21,7 +21,7 @@ ui_print "- 打开所选 SIM 卡的系统「WLAN 通话」开关即启用，关�
 mlog INFO "安装模块 $(grep '^version=' "$MODPATH/module.prop" | cut -d= -f2)"
 rm -rf /data/system/package_cache/* 2>/dev/null && mlog INFO "已清理系统安装缓存"
 out=$(pm uninstall-system-updates app.vowifi 2>&1) && mlog INFO "已移除覆盖安装的旧版 App：$out" || mlog DEBUG "没有覆盖安装的旧版 App（$out）"
-# ColorOS's app-clone user (and any other secondary user) also gets a copy of
+# Secondary users (including app-clone users) also get a copy of
 # this persistent system app; it is not needed there.
 for u in $(pm list users 2>/dev/null | sed -n 's/.*UserInfo{\([0-9]*\):.*/\1/p'); do
   [ "$u" = 0 ] || { pm uninstall -k --user "$u" app.vowifi >/dev/null 2>&1 && mlog INFO "已从用户 $u（分身等）移除 App"; }

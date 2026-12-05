@@ -4,7 +4,7 @@
 
 工作原理见 [module/README.md](module/README.md)。
 
-> ⚠ 目前仅在 realme RMX6699（Android 16 / ColorOS / 骁龙，KernelSU）上验证可用。其他机型、系统和 root 方案均未测试，请自行评估风险。紧急呼叫始终走手机原生通道。
+> ⚠ 目前仅适配 Redmi K50 Ultra（diting），已完成移植并验证运行正常。其他机型暂未适配。紧急呼叫始终走手机原生通道。
 
 ## 安装
 

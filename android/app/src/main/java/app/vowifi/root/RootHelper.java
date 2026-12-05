@@ -254,24 +254,6 @@ public final class RootHelper {
                         new Object[]{req.getInt("subId"), req.getBoolean("on"), "android"});
                 break;
             }
-            case "brand": {
-                // Operator brand override (shown as the SPN). A SIM without its own
-                // SPN (e.g. 3UK) otherwise has an empty carrier name over WiFi
-                // calling when it has no cellular registration. Empty clears it.
-                String b = req.optString("brand", "");
-                Object r = call(phone(), "setOperatorBrandOverride", new Object[]{req.getInt("subId"), b.isEmpty() ? null : b});
-                resp.put("result", String.valueOf(r));
-                break;
-            }
-            case "crosssim": {
-                // Per-SIM "cross-SIM calling" user setting. ColorOS only keeps the
-                // WiFi calling status bar icon without WiFi when the registration
-                // is cross-SIM and this setting is on. Returns the previous value.
-                Object before = call(phone(), "isCrossSimCallingEnabledByUser", new Object[]{req.getInt("subId")});
-                if (req.has("on")) call(phone(), "setCrossSimCallingEnabled", new Object[]{req.getInt("subId"), req.getBoolean("on")});
-                resp.put("result", String.valueOf(before));
-                break;
-            }
             case "wfc": {
                 // The per-SIM system "WLAN calling" switch (Settings > SIM). It is the
                 // module's master switch: on = take the slot over and connect, off =
@@ -279,6 +261,15 @@ public final class RootHelper {
                 Object before = call(phone(), "isVoWiFiSettingEnabled", new Object[]{req.getInt("subId")});
                 if (req.has("on")) call(phone(), "setVoWiFiSettingEnabled", new Object[]{req.getInt("subId"), req.getBoolean("on")});
                 resp.put("result", String.valueOf(before));
+                break;
+            }
+            case "nativewfc": {
+                // Change only the currently bound IMS provider's runtime WFC
+                // capability. Keep the user's persistent WLAN calling switch.
+                int sub = req.getInt("subId");
+                Object mode = call(phone(), "getVoWiFiModeSetting", new Object[]{sub});
+                call(phone(), "setVoWiFiNonPersistent",
+                        new Object[]{sub, req.getBoolean("on"), ((Number) mode).intValue()});
                 break;
             }
             case "volte": {
